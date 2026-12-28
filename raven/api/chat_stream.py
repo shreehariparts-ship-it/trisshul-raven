@@ -260,7 +260,7 @@ def get_messages_around_base(channel_id: str, base_message: str, limit: int = 20
 	# Fetch older messages for the channel
 	anchor = intake_privacy.require_message_access(base_message)
 	if anchor.channel_id != channel_id:
-		frappe.throw("Message is not in this channel.", frappe.PermissionError)
+		frappe.throw(_("Message is not in this channel."), frappe.PermissionError)
 	from_timestamp = frappe.get_cached_value("Raven Message", base_message, "creation")
 	half_limit = max(limit // 2, 1)
 
@@ -297,7 +297,7 @@ def get_older_messages(channel_id: str, from_message: str, limit: int = 20):
 	# Check permission for channel access
 	anchor = intake_privacy.require_message_access(from_message)
 	if anchor.channel_id != channel_id:
-		frappe.throw("Message is not in this channel.", frappe.PermissionError)
+		frappe.throw(_("Message is not in this channel."), frappe.PermissionError)
 	if not frappe.has_permission(doctype="Raven Channel", doc=channel_id, ptype="read"):
 		frappe.throw(_("You do not have permission to access this channel"), frappe.PermissionError)
 	# Fetch older messages for the channel
@@ -429,7 +429,7 @@ def get_newer_messages(
 	# Check permission for channel access
 	anchor = intake_privacy.require_message_access(from_message)
 	if anchor.channel_id != channel_id:
-		frappe.throw("Message is not in this channel.", frappe.PermissionError)
+		frappe.throw(_("Message is not in this channel."), frappe.PermissionError)
 	if not frappe.has_permission(doctype="Raven Channel", doc=channel_id, ptype="read"):
 		frappe.throw(_("You do not have permission to access this channel"), frappe.PermissionError)
 

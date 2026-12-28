@@ -10,6 +10,7 @@ import time
 from datetime import timedelta
 
 import frappe
+from frappe import _
 from frappe.utils import get_datetime, now_datetime
 
 # Deliberately false: routes/cache/device acceptance is not a config-toggle assumption.
@@ -147,7 +148,7 @@ def require_message_access(message_id, user=None):
 	if not frappe.has_permission(
 		"Raven Message", ptype="read", doc=message, user=user
 	) or not additional_message_access(message, user):
-		frappe.throw("This message is not available to this account.", frappe.PermissionError)
+		frappe.throw(_("This message is not available to this account."), frappe.PermissionError)
 	return message
 
 
@@ -251,7 +252,7 @@ def validate_channel(doc, method=None):
 	)
 	if changed and not is_policy_manager():
 		frappe.throw(
-			"Only an authorised ERP manager may change project-intake privacy.", frappe.PermissionError
+			_("Only an authorised ERP manager may change project-intake privacy."), frappe.PermissionError
 		)
 	if old and old.get("trisshul_intake_policy"):
 		if any(
@@ -259,7 +260,7 @@ def validate_channel(doc, method=None):
 			for f in (*POLICY_FIELDS, "type", "workspace", "is_direct_message", "is_thread")
 		):
 			frappe.throw(
-				"Keep the retained project-intake policy; create a separate channel for a different scope."
+				_("Keep the retained project-intake policy; create a separate channel for a different scope.")
 			)
 	if not doc.get("trisshul_intake_policy"):
 		# Creating a thread from a protected root is not an untagged escape route.
@@ -267,23 +268,25 @@ def validate_channel(doc, method=None):
 			parent = frappe.db.get_value("Raven Message", doc.channel_name, "channel_id")
 			if parent and channel_policy(parent):
 				frappe.throw(
-					"Project-intake threads remain disabled until their privacy acceptance is complete."
+					_("Project-intake threads remain disabled until their privacy acceptance is complete.")
 				)
 		return
 	if doc.type != "Private" or doc.is_direct_message or doc.is_thread or doc.get("is_ai_thread"):
-		frappe.throw("Project intake requires a private, non-AI, non-thread channel.")
+		frappe.throw(_("Project intake requires a private, non-AI, non-thread channel."))
 	if doc.get("trisshul_category") not in CATEGORIES or not doc.get("trisshul_project"):
-		frappe.throw("Select the exact project and Delivery, Purchase or Expense category.")
+		frappe.throw(_("Select the exact project and Delivery, Purchase or Expense category."))
 	if not frappe.has_permission("Project", ptype="read", doc=doc.trisshul_project, user=_actor()):
-		frappe.throw("The manager must have access to the selected project.", frappe.PermissionError)
+		frappe.throw(_("The manager must have access to the selected project."), frappe.PermissionError)
 	if not old or not old.get("trisshul_intake_policy"):
 		if doc.name and frappe.db.exists("Raven Message", {"channel_id": doc.name}):
 			frappe.throw(
-				"Use a new empty private channel; do not reclassify existing conversation history."
+				_("Use a new empty private channel; do not reclassify existing conversation history.")
 			)
 	if not release_ready():
 		frappe.throw(
-			"Project-intake privacy is not enabled: server routes, files, realtime and client-cache acceptance are still required."
+			_(
+				"Project-intake privacy is not enabled: server routes, files, realtime and client-cache acceptance are still required."
+			)
 		)
 
 
@@ -297,10 +300,10 @@ def validate_member(doc, method=None):
 	)
 	if authority_change and not is_policy_manager():
 		frappe.throw(
-			"A project-intake manager must assign channel participants.", frappe.PermissionError
+			_("A project-intake manager must assign channel participants."), frappe.PermissionError
 		)
 	if authority_change and not _project_access(policy, doc.user_id):
-		frappe.throw("The participant must have access to this project.", frappe.PermissionError)
+		frappe.throw(_("The participant must have access to this project."), frappe.PermissionError)
 
 
 def validate_project_members(doc, method=None):
@@ -313,7 +316,7 @@ def validate_project_members(doc, method=None):
 	current = sorted(row.user for row in doc.get("users", []))
 	if previous != current and not is_policy_manager():
 		frappe.throw(
-			"An authorised manager must change project-intake participant assignments.",
+			_("An authorised manager must change project-intake participant assignments."),
 			frappe.PermissionError,
 		)
 
@@ -323,19 +326,19 @@ def seal_message(doc, method=None):
 	if policy is None:
 		return
 	if not release_ready() or policy.get("thread"):
-		frappe.throw("Sending to protected intake channels is not enabled yet.")
+		frappe.throw(_("Sending to protected intake channels is not enabled yet."))
 	if not additional_channel_access(doc.channel_id):
-		frappe.throw("This account cannot send to the project intake.", frappe.PermissionError)
+		frappe.throw(_("This account cannot send to the project intake."), frappe.PermissionError)
 	if doc.is_forwarded:
 		frappe.throw(
-			"Forwarding protected intake evidence is not enabled; use its original private source."
+			_("Forwarding protected intake evidence is not enabled; use its original private source.")
 		)
 	# Always server time. A client-supplied creation or expiry never extends visibility.
 	doc.trisshul_original_creation = now_datetime()
 	if doc.is_reply and doc.linked_message:
 		parent = require_message_access(doc.linked_message)
 		if parent.channel_id != doc.channel_id:
-			frappe.throw("Reply in the original protected intake channel.")
+			frappe.throw(_("Reply in the original protected intake channel."))
 
 
 def validate_message(doc, method=None):
@@ -346,12 +349,12 @@ def validate_message(doc, method=None):
 		url = doc.get(field)
 		if url:
 			if not url.startswith("/private/files/"):
-				frappe.throw("Protected intake requires a private server attachment URL.")
+				frappe.throw(_("Protected intake requires a private server attachment URL."))
 			files = frappe.get_all(
 				"File", filters={"file_url": url}, fields=["is_private"], limit_page_length=101
 			)
 			if not files or len(files) > 100 or any(not row.is_private for row in files):
-				frappe.throw("Protected intake attachments must have verified private File records.")
+				frappe.throw(_("Protected intake attachments must have verified private File records."))
 	if old:
 		for field in ("channel_id", "creation", "trisshul_original_creation"):
 			new_value, old_value = doc.get(field) or None, old.get(field) or None
@@ -359,24 +362,26 @@ def validate_message(doc, method=None):
 				new_value = get_datetime(new_value) if new_value else None
 				old_value = get_datetime(old_value) if old_value else None
 			if new_value != old_value:
-				frappe.throw("Retain the message's original project and visibility time.")
+				frappe.throw(_("Retain the message's original project and visibility time."))
 		for field in ("text", "is_reply", "linked_message", "is_forwarded"):
 			if (doc.get(field) or None) != (old.get(field) or None):
-				frappe.throw("Retain intake evidence; send a linked correction instead of editing its source.")
+				frappe.throw(
+					_("Retain intake evidence; send a linked correction instead of editing its source.")
+				)
 		if old.file and old.file != doc.file:
-			frappe.throw("Retain the original intake attachment.")
+			frappe.throw(_("Retain the original intake attachment."))
 		if not additional_message_access(old):
-			frappe.throw("This message is no longer editable by this account.", frappe.PermissionError)
+			frappe.throw(_("This message is no longer editable by this account."), frappe.PermissionError)
 
 
 def preserve_message(doc, method=None):
 	if channel_policy(doc.channel_id):
-		frappe.throw("Retain project-intake history; use a reviewed correction instead of deletion.")
+		frappe.throw(_("Retain project-intake history; use a reviewed correction instead of deletion."))
 
 
 def preserve_channel(doc, method=None):
 	if channel_policy(doc):
-		frappe.throw("Retain project-intake history; archive access does not delete its messages.")
+		frappe.throw(_("Retain project-intake history; archive access does not delete its messages."))
 
 
 def private_file_permission(doc, user=None, ptype=None):
@@ -452,11 +457,11 @@ def validate_file(doc, method=None):
 		)
 		if len(refs) > 100 or any(channel_policy(r.channel_id) for r in refs):
 			if not doc.is_private or (old and old.file_url != doc.file_url):
-				frappe.throw("Keep the original project-intake file URL private and unchanged.")
+				frappe.throw(_("Keep the original project-intake file URL private and unchanged."))
 	if doc.attached_to_doctype == "Raven Message" and doc.attached_to_name:
 		channel = frappe.db.get_value("Raven Message", doc.attached_to_name, "channel_id")
 		if channel and channel_policy(channel) and not doc.is_private:
-			frappe.throw("Project-intake attachments must remain private.")
+			frappe.throw(_("Project-intake attachments must remain private."))
 
 
 def preserve_file(doc, method=None):
@@ -471,13 +476,13 @@ def preserve_file(doc, method=None):
 		limit_page_length=101,
 	)
 	if len(refs) > 100 or any(channel_policy(r.channel_id) for r in refs):
-		frappe.throw("Retain the original project-intake evidence; do not delete it.")
+		frappe.throw(_("Retain the original project-intake evidence; do not delete it."))
 
 
 def deny_unaccepted_tagged_operation(channel_id, operation):
 	if channel_policy(channel_id):
 		frappe.throw(
-			"Protected intake " + operation + " remains disabled pending privacy acceptance.",
+			_("Protected intake {0} remains disabled pending privacy acceptance.").format(operation),
 			frappe.PermissionError,
 		)
 

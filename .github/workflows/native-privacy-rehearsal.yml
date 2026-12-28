@@ -11,6 +11,9 @@ on:
       - raven/raven_messaging/doctype/raven_message/**
 permissions:
   contents: read
+concurrency:
+  group: native-privacy-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   native:
     runs-on: ubuntu-24.04
@@ -59,8 +62,8 @@ jobs:
           bench new-site privacy.localhost --db-host 127.0.0.1 --db-root-username root --db-root-password disposable-root --admin-password disposable-admin --mariadb-user-host-login-scope '%'
           bench --site privacy.localhost install-app erpnext
           bench --site privacy.localhost install-app raven
-          bench --site privacy.localhost set-config allow_tests true --parse
-          bench --site privacy.localhost set-config mute_emails true --parse
+          bench --site privacy.localhost set-config allow_tests True --parse
+          bench --site privacy.localhost set-config mute_emails True --parse
           bench --site privacy.localhost disable-scheduler
           cp "$GITHUB_WORKSPACE/tests/native_privacy/test_native_private_files.py" apps/raven/raven/tests/test_native_private_files.py
           env/bin/python -m pip freeze > "$RUNNER_TEMP/native-dependencies.txt"

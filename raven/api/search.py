@@ -560,7 +560,7 @@ def get_search_result(
 	if intake_privacy.schema_ready() and frappe.db.exists(
 		"Raven Channel", {"trisshul_intake_policy": 1}
 	):
-		frappe.throw("Protected intake search is not enabled yet.", frappe.PermissionError)
+		frappe.throw(_("Protected intake search is not enabled yet."), frappe.PermissionError)
 	channel_member = frappe.qb.DocType("Raven Channel Member")
 	channel = frappe.qb.DocType("Raven Channel")
 	message = frappe.qb.DocType("Raven Message")
