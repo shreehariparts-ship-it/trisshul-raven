@@ -266,10 +266,10 @@ describe("retryOutboxRecord", () => {
 })
 
 describe("enqueueSend", () => {
-    it("saves the location on the outbox record", () => {
+    it("saves the location on the outbox record", async () => {
         const post = vi.fn().mockResolvedValue({ message: [] })
 
-        enqueueSend(
+        await enqueueSend(
             { post },
             { channelID: "ch", batchId: "b", owner: "me", content: "", files: [SNAPSHOT], location: { latitude: 1, longitude: 2 } },
         )
@@ -280,10 +280,10 @@ describe("enqueueSend", () => {
         ])
     })
 
-    it("saves the contact on the outbox record and posts it with its photo", () => {
+    it("saves the contact on the outbox record and posts it with its photo", async () => {
         const post = vi.fn().mockResolvedValue({ message: [] })
 
-        enqueueSend({ post }, { channelID: "ch", batchId: "b", owner: "me", content: "", files: [PHOTO], contact: CONTACT })
+        await enqueueSend({ post }, { channelID: "ch", batchId: "b", owner: "me", content: "", files: [PHOTO], contact: CONTACT })
 
         expect(mocks.putOutbox).toHaveBeenCalledWith(expect.objectContaining({ contact: CONTACT }))
         expect(mocks.addOptimisticMessages).toHaveBeenCalledWith("ch", [

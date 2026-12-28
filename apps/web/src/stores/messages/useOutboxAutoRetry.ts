@@ -1,8 +1,10 @@
 import { useContext, useEffect } from "react"
 import { FrappeConfig, FrappeContext } from "frappe-react-sdk"
-import { getAllOutbox, purgeExpiredOutbox } from "./outbox"
+import { getAllOutbox, holdExpiredOutbox } from "./outbox"
 import { retryOutboxRecord, type PostClient } from "./messageSender"
 import { flushVisitOutbox } from "@stores/unread/visitOutbox"
+import { errorResponseToast } from "@components/ui/error-banner"
+import _ from "@lib/translate"
 
 /**
  * A running flush, if any. Module-level (not per-hook) so two triggers can never run
@@ -23,9 +25,12 @@ const runFlush = async (client: PostClient, includeFailed: boolean) => {
     // reload users do anyway after maintenance) re-checks and flushes then.
     if (window.frappe?.boot?.read_only) return
 
-    // Drop week-old sends BEFORE reading — a resurrected stale message is worse than
-    // a lost one (see purgeExpiredOutbox).
-    await purgeExpiredOutbox()
+    if (await holdExpiredOutbox()) {
+        errorResponseToast(_("Older unsent messages need review"), undefined, {
+            id: "outbox-review-required", duration: Infinity,
+            description: _("Your messages were retained. Review them in the conversation and use Retry when ready."),
+        })
+    }
 
     const records = await getAllOutbox()
     // Send them one at a time (oldest first), waiting for each before the next.
@@ -35,7 +40,7 @@ const runFlush = async (client: PostClient, includeFailed: boolean) => {
         // "rejected" = the server refused it (permission error) — retrying can never
         // succeed, so the auto-flush leaves it alone. Only the user's own Retry
         // (after their access is restored) or Discard moves it.
-        if (record.status === "rejected") continue
+        if (record.status === "rejected" || record.status === "review") continue
         if (!includeFailed && record.status !== "sending") continue
         await retryOutboxRecord(client, record)
     }
@@ -46,7 +51,12 @@ const runFlush = async (client: PostClient, includeFailed: boolean) => {
 }
 
 const flushOutbox = (client: PostClient, includeFailed: boolean) => {
-    flushChain = flushChain.then(() => runFlush(client, includeFailed)).catch(() => {})
+    flushChain = flushChain.then(() => runFlush(client, includeFailed)).catch(() => {
+        errorResponseToast(_("Saved messages could not be read"), undefined, {
+            id: "outbox-read-failed", duration: Infinity,
+            description: _("Keep this window open. Your saved messages were not deleted; check device storage before reloading."),
+        })
+    })
     return flushChain
 }
 

@@ -4,8 +4,8 @@ import { db, type OutboxMessage } from "@db"
  * Saves/loads the outbox in the browser database (Dexie/IndexedDB). The outbox is the
  * list of sends the server hasn't confirmed yet — kept on disk so they survive a page
  * refresh and can be re-sent. The on-screen message list is what's actually shown;
- * this is just the saved copy. Saving is best-effort: if a write fails we only log it
- * (a storage hiccup must never break sending), so callers don't wait on these.
+ * this is the saved copy. A send must reach this copy before it can be posted;
+ * callers surface storage failures instead of claiming it is safely queued.
  */
 
 /**
@@ -22,7 +22,7 @@ export const isSettling = (clientID: string) => settling.has(clientID)
 
 /** Save (or overwrite) one outbox record. Called when a message is first sent. */
 export const putOutbox = (record: OutboxMessage) =>
-    db.outbox.put(record).catch((error) => console.error("outbox put failed", error))
+    db.outbox.put(record)
 
 /** Remove a record once the server confirms its send (or the user discards it). */
 export const removeOutbox = (clientID: string) => {
@@ -44,32 +44,20 @@ export const getOutbox = (clientID: string): Promise<OutboxMessage | undefined> 
         return undefined
     })
 
-/** How long an unconfirmed send stays retryable/visible: 7 days. Long enough that a
- *  send queued offline over a weekend still goes out; short enough that a resurrected
- *  week-old message doesn't read as a glitch to the recipient. */
+/** Old sends require manual review, but must not be silently deleted. */
 const OUTBOX_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 /**
- * Drop records older than the TTL — called at the start of every auto-retry flush,
- * BEFORE anything is injected or re-sent. Auto-sending a week-late message into a
- * conversation that moved on is worse than losing it, and failed sends the user
- * hasn't dealt with in a week are abandoned. A cheap range delete (queued_at is
- * indexed); Dexie live queries (useChannelOutbox) see the deletion, so no stale
- * bubbles are left on screen.
+ * Retain old unconfirmed sends for manual Retry. The existing failed-message
+ * controls render them; auto-retry must leave them alone until the user decides.
  */
-export const purgeExpiredOutbox = () =>
+export const holdExpiredOutbox = () =>
     db.outbox
         .where("queued_at")
         .below(Date.now() - OUTBOX_TTL_MS)
-        .delete()
-        .then((count) => {
-            if (count > 0) console.info(`outbox: dropped ${count} expired send(s) older than 7 days`)
-        })
-        .catch((error) => console.error("outbox purge failed", error))
+        .and((record) => record.status === "sending" || record.status === "failed")
+        .modify({ status: "review" })
 
 /** Every saved send, oldest first — used to restore them on app start and retry in order. */
 export const getAllOutbox = (): Promise<OutboxMessage[]> =>
-    db.outbox.orderBy("queued_at").toArray().catch((error) => {
-        console.error("outbox read failed", error)
-        return []
-    })
+    db.outbox.orderBy("queued_at").toArray()
