@@ -5,9 +5,7 @@ from frappe import _
 from frappe.query_builder import Order
 from frappe.utils import cint
 
-
 from raven import intake_privacy
-
 from raven.utils import track_channel_visit
 
 

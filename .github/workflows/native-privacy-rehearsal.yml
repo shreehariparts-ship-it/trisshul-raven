@@ -47,7 +47,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bench init --frappe-branch v16.25.0 --skip-assets "$RUNNER_TEMP/privacy-bench"
+          bench init --frappe-branch v16.25.0 --skip-assets --skip-redis-config-generation "$RUNNER_TEMP/privacy-bench"
           cd "$RUNNER_TEMP/privacy-bench"
           test "$(git -C apps/frappe rev-parse HEAD)" = 9a8daf343db69a0127f470bad8be0af192cd80c8
           bench set-config -g redis_cache redis://127.0.0.1:6379/0

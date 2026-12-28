@@ -143,8 +143,14 @@ doc_events = {
 	"Project": {"validate": "raven.intake_privacy.validate_project_members"},
 	"Raven Channel": {"validate": "raven.intake_privacy.validate_channel"},
 	"Raven Channel Member": {"validate": "raven.intake_privacy.validate_member"},
-	"Raven Message": {"before_insert": "raven.intake_privacy.seal_message", "validate": "raven.intake_privacy.validate_message"},
-	"File": {"validate": "raven.intake_privacy.validate_file", "on_trash": "raven.intake_privacy.preserve_file"},
+	"Raven Message": {
+		"before_insert": "raven.intake_privacy.seal_message",
+		"validate": "raven.intake_privacy.validate_message",
+	},
+	"File": {
+		"validate": "raven.intake_privacy.validate_file",
+		"on_trash": "raven.intake_privacy.preserve_file",
+	},
 	"*": {
 		"after_insert": "raven.raven_integrations.doctype.raven_document_notification.raven_document_notification.run_document_notification",
 		"on_update": "raven.raven_integrations.doctype.raven_document_notification.raven_document_notification.run_document_notification",

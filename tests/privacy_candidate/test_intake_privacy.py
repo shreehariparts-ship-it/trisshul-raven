@@ -146,7 +146,9 @@ class PolicyTests(unittest.TestCase):
   for name in ('raven/intake_privacy.py','raven/hooks.py','raven/permissions.py','raven/api/chat_stream.py','raven/api/raven_message.py','raven/api/search.py','raven/api/mentions.py','raven/api/reactions.py','raven/api/notifications.py'):
    ast.parse((ROOT/name).read_text(encoding='utf-8'))
   permissions=(ROOT/'raven/permissions.py').read_text()
-  self.assertIn('channel_has_permission(channel_doc, user, ptype) and intake_privacy.additional_message_access',permissions)
+  expected=ast.parse('channel_has_permission(channel_doc, user, ptype) and intake_privacy.additional_message_access(doc, user)', mode='eval').body
+  function=next(node for node in ast.parse(permissions).body if isinstance(node, ast.FunctionDef) and node.name=='message_has_permission')
+  self.assertTrue(any(isinstance(node, ast.Return) and node.value is not None and ast.dump(node.value)==ast.dump(expected) for node in ast.walk(function)))
   self.assertIn('owner = {frappe.db.escape(user)}) AND',permissions)
  def test_private_media_no_store_route_and_gate(self):
   source=(ROOT/'apps/web/src/sw.js').read_text(encoding='utf-8')

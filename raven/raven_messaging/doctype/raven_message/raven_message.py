@@ -6,12 +6,11 @@ import json
 import frappe
 from bs4 import BeautifulSoup, Comment
 from frappe import _
-
-from raven import intake_privacy
 from frappe.model.document import Document
 from frappe.utils import get_datetime, get_system_timezone
 from pytz import timezone, utc
 
+from raven import intake_privacy
 from raven.api.contact import contact_fallback_html, sane_contact
 from raven.api.location import sane_location
 from raven.api.raven_channel import get_peer_user_id_from_dm_users

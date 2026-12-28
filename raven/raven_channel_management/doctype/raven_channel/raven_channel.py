@@ -3,10 +3,9 @@
 
 import frappe
 from frappe import _
-
-from raven import intake_privacy
 from frappe.model.document import Document
 
+from raven import intake_privacy
 from raven.api.workspaces import get_workspace_names
 from raven.utils import (
 	create_members_added_system_message,

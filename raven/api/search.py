@@ -7,9 +7,7 @@ from frappe import _
 from frappe.search.sqlite_search import SNIPPET_LENGTH, SQLiteSearch, SQLiteSearchIndexMissingError
 from pypika import Case, Criterion, JoinType, Order
 
-
 from raven import intake_privacy
-
 from raven.api.document_link import get_preview_data
 from raven.api.raven_channel import get_channel_list
 
@@ -559,7 +557,9 @@ def get_search_result(
 ):
 	# Define the necessary document types
 	# Tagged cross-channel discovery remains disabled until all projections are accepted.
-	if intake_privacy.schema_ready() and frappe.db.exists("Raven Channel", {"trisshul_intake_policy": 1}):
+	if intake_privacy.schema_ready() and frappe.db.exists(
+		"Raven Channel", {"trisshul_intake_policy": 1}
+	):
 		frappe.throw("Protected intake search is not enabled yet.", frappe.PermissionError)
 	channel_member = frappe.qb.DocType("Raven Channel Member")
 	channel = frappe.qb.DocType("Raven Channel")

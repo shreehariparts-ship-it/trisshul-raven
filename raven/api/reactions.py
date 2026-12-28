@@ -1,9 +1,9 @@
 import json
 
 import frappe
-from raven import intake_privacy
 from frappe import _
 
+from raven import intake_privacy
 from raven.utils import is_channel_member
 
 

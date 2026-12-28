@@ -2,7 +2,6 @@ import frappe
 from frappe import _
 
 from raven import intake_privacy
-
 from raven.utils import (
 	get_channel_member,
 	get_workspace_member,
@@ -305,14 +304,18 @@ def channel_member_has_permission(doc, user=None, ptype=None):
 def message_has_permission(doc, user=None, ptype=None):
 	if ptype == "delete" and intake_privacy.channel_policy(doc.channel_id):
 		return False
-	if ptype in ["write", "create"] and not intake_privacy.additional_channel_access(doc.channel_id, user):
+	if ptype in ["write", "create"] and not intake_privacy.additional_channel_access(
+		doc.channel_id, user
+	):
 		return False
 
 	# To send any message, the user needs to be a member of the channel
 
 	if ptype == "read":
 		channel_doc = frappe.get_cached_doc("Raven Channel", doc.channel_id)
-		return channel_has_permission(channel_doc, user, ptype) and intake_privacy.additional_message_access(doc, user)
+		return channel_has_permission(
+			channel_doc, user, ptype
+		) and intake_privacy.additional_message_access(doc, user)
 
 	# To create, update, or delete a message, the user needs to own this message
 	if ptype in ["create", "write", "delete"]:

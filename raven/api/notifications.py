@@ -1,7 +1,8 @@
 import frappe
-from raven import intake_privacy
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Max, Min
+
+from raven import intake_privacy
 
 
 @frappe.whitelist(methods=["GET"])

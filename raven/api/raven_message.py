@@ -6,9 +6,7 @@ from frappe.query_builder import Case, JoinType, Order
 from frappe.query_builder.functions import Coalesce, Count
 from frappe.utils import cint
 
-
 from raven import intake_privacy
-
 from raven.api.chat_stream import message_columns
 from raven.api.location import location_link_html, maps_url, sane_location, sane_number
 from raven.api.raven_channel import create_direct_message_channel, get_peer_user_id_from_dm_users
@@ -57,7 +55,11 @@ def send_message(
 		doc.flags.send_silently = True
 
 	doc.insert()
-	return intake_privacy.filter_message_rows([doc.as_dict()])[0] if intake_privacy.channel_policy(doc.channel_id) else doc
+	return (
+		intake_privacy.filter_message_rows([doc.as_dict()])[0]
+		if intake_privacy.channel_policy(doc.channel_id)
+		else doc
+	)
 
 
 IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "ico", "heic", "heif"}
@@ -331,7 +333,11 @@ def send_message_with_attachments(
 		location=location,
 		contact=contact,
 	)
-	return intake_privacy.filter_message_rows([doc.as_dict() for doc in created]) if intake_privacy.channel_policy(channel_id) else created
+	return (
+		intake_privacy.filter_message_rows([doc.as_dict() for doc in created])
+		if intake_privacy.channel_policy(channel_id)
+		else created
+	)
 
 
 def create_message_batch(
@@ -521,7 +527,9 @@ def get_message_batch(message_id: str):
 		)
 	else:
 		query = query.where(message.name == message_id)
-	return intake_privacy.filter_message_rows(query.orderby(message.creation, order=Order.asc).run(as_dict=True))
+	return intake_privacy.filter_message_rows(
+		query.orderby(message.creation, order=Order.asc).run(as_dict=True)
+	)
 
 
 @frappe.whitelist()
@@ -586,36 +594,38 @@ def get_pinned_messages(channel_id: str):
 	pinnedMessagesString = frappe.db.get_value("Raven Channel", channel_id, "pinned_messages_string")
 	pinnedMessages = pinnedMessagesString.split("\n") if pinnedMessagesString else []
 
-	return intake_privacy.filter_message_rows(frappe.db.get_all(
-		"Raven Message",
-		filters={"name": ["in", pinnedMessages]},
-		fields=[
-			"name",
-			"owner",
-			"creation",
-			"bot",
-			"text",
-			"json",
-			"file",
-			"message_type",
-			"message_reactions",
-			"_liked_by",
-			"channel_id",
-			"thumbnail_width",
-			"thumbnail_height",
-			"file_thumbnail",
-			"link_doctype",
-			"link_document",
-			"replied_message_details",
-			"hide_link_preview",
-			"is_bot_message",
-			"content",
-			"is_edited",
-			"is_thread",
-			"is_forwarded",
-		],
-		order_by="creation desc",
-	))
+	return intake_privacy.filter_message_rows(
+		frappe.db.get_all(
+			"Raven Message",
+			filters={"name": ["in", pinnedMessages]},
+			fields=[
+				"name",
+				"owner",
+				"creation",
+				"bot",
+				"text",
+				"json",
+				"file",
+				"message_type",
+				"message_reactions",
+				"_liked_by",
+				"channel_id",
+				"thumbnail_width",
+				"thumbnail_height",
+				"file_thumbnail",
+				"link_doctype",
+				"link_document",
+				"replied_message_details",
+				"hide_link_preview",
+				"is_bot_message",
+				"content",
+				"is_edited",
+				"is_thread",
+				"is_forwarded",
+			],
+			order_by="creation desc",
+		)
+	)
 
 
 @frappe.whitelist()
