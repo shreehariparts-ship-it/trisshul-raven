@@ -61,6 +61,9 @@ class TestNativePrivateFiles(IntegrationTestCase):
         self.staff = f"native-owner-{token}@example.invalid"
         frappe.get_doc({"doctype": "User", "email": self.staff, "first_name": "Synthetic owner",
                         "send_welcome_email": 0, "roles": [{"role": "Raven User"}]}).insert()
+        # Native Company creates a Goods In Transit warehouse; seed its real linked master.
+        if not frappe.db.exists("Warehouse Type", "Transit"):
+            frappe.get_doc({"doctype": "Warehouse Type", "name": "Transit"}).insert()
         company = frappe.get_doc({"doctype": "Company", "company_name": f"Privacy QA {token}",
                                   "abbr": token[:5], "default_currency": "USD", "country": "Kenya"}).insert()
         project = frappe.get_doc({"doctype": "Project", "project_name": f"Privacy QA {token}",
