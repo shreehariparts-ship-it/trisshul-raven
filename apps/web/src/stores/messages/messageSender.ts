@@ -155,10 +155,10 @@ export const buildOptimisticMessages = (
 /**
  * Send a new message: show it on screen right away, save it to the outbox (the saved
  * list of not-yet-confirmed sends — like an email outbox — so it isn't lost on a
- * refresh and can be retried), then send it to the server. Saving to the outbox runs
- * in the background and never delays the send.
+ * refresh and can be retried), then send it to the server after durable storage
+ * succeeds. Storage failure leaves a failed placeholder and a persistent warning.
  */
-export const enqueueSend = (
+export const enqueueSend = async (
     client: PostClient,
     params: {
         channelID: string
@@ -193,28 +193,39 @@ export const enqueueSend = (
     channelUnreadStore.releaseRead(channelID)
     channelUnreadStore.markRead(channelID, creation, true)
 
-    putOutbox({
-        client_id: batchId,
-        channel_id: channelID,
-        owner,
-        content,
-        files,
-        creation,
-        status: "sending",
-        queued_at: Date.now(),
-        linked_message: linkedMessage,
-        replied_message_details: repliedMessageDetails,
-        ...(sendSilently ? { send_silently: true } : {}),
-        ...(linkedDocument ? { link_doctype: linkedDocument.doctype, link_document: linkedDocument.docname } : {}),
-        ...(location ? { location } : {}),
-        ...(contact ? { contact } : {}),
-    })
+    // Reserve the batch before the first await so reconnect cannot race this send.
+    inFlight.add(batchId)
+    try {
+        await putOutbox({
+            client_id: batchId,
+            channel_id: channelID,
+            owner,
+            content,
+            files,
+            creation,
+            status: "sending",
+            queued_at: Date.now(),
+            linked_message: linkedMessage,
+            replied_message_details: repliedMessageDetails,
+            ...(sendSilently ? { send_silently: true } : {}),
+            ...(linkedDocument ? { link_doctype: linkedDocument.doctype, link_document: linkedDocument.docname } : {}),
+            ...(location ? { location } : {}),
+            ...(contact ? { contact } : {}),
+        })
+    } catch {
+        inFlight.delete(batchId)
+        channelMessagesStore.failOptimisticSend(channelID, batchId)
+        errorResponseToast(_("Message was not saved on this device"), undefined, {
+            id: "outbox-storage-failed", duration: Infinity,
+            description: _("Keep this window open and copy the message before reloading. Check available storage and try again."),
+        })
+        return
+    }
 
     // Settles when the server answers (never rejects): callers that must keep order pass it as the next send's `after`.
     const submit = () => submitSend(client, channelID, batchId, content, files, linkedMessage, { sendSilently, linkedDocument, location, contact })
     if (!after) return submit()
-    // Held until its turn: retries skip ids in inFlight, and the server's dedupe can't catch two posts at once.
-    inFlight.add(batchId)
+    // Already reserved in inFlight while waiting for the previous send.
     return after.then(submit, submit)
 }
 

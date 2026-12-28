@@ -34,8 +34,9 @@ export interface OutboxMessage {
     creation: string
     /** sending = in flight / in doubt; failed = the last attempt errored (auto-retried
      *  on reconnect); rejected = the server refused it (permission error) — auto-retry
-     *  can never succeed, so only a manual Retry or Discard moves it. */
-    status: 'sending' | 'failed' | 'rejected'
+     *  can never succeed; review = retained old send awaiting a human decision.
+     *  Both require manual Retry or Discard. */
+    status: 'sending' | 'failed' | 'rejected' | 'review'
     /** When the send was first queued (ms) — orders the outbox for retry. */
     queued_at: number
     /** Reply: id of the message being replied to (sent as linked_message). */
