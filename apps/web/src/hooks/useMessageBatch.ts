@@ -1,3 +1,5 @@
+import { useMemo, useSyncExternalStore } from "react"
+import { protectedVisibility } from "@lib/protectedVisibilityRuntime"
 import { useFrappeGetCall } from "frappe-react-sdk"
 import type { SWRConfiguration } from "swr"
 import type { Message } from "@raven/types/common/Message"
@@ -25,7 +27,8 @@ export const useMessageBatch = (messageID?: string | null, options?: SWRConfigur
         messageID ? `message_batch:${messageID}` : null,
         options,
     )
-    const messages = data?.message
+    const visibilityRevision = useSyncExternalStore(protectedVisibility.subscribe, protectedVisibility.snapshot)
+    const messages = useMemo(() => data?.message?.map(message => protectedVisibility.sanitize(message)).filter((message): message is Message => !!message), [data?.message, visibilityRevision])
     const anchor = messages?.find((message) => message.name === messageID) ?? messages?.[0]
     return { messages, anchor, error, isLoading }
 }

@@ -1,3 +1,5 @@
+import { protectedVisibility } from "@lib/protectedVisibilityRuntime"
+import { restoreViewerCache, encodeViewerCache, canPersistViewerCache } from "@lib/viewerCache"
 import { createBrowserRouter, createRoutesFromElements, RouterProvider, Route, Navigate } from "react-router-dom"
 import Channel from "@pages/workspace/Channel"
 import Notifications from "@pages/notifications/Notifications"
@@ -16,7 +18,7 @@ import { WorkspaceRedirect } from "@components/workspace-switcher/WorkspaceRedir
 import { FrappeContext, FrappeProvider, type FrappeConfig } from 'frappe-react-sdk'
 import { redirectToLoginIfSessionDied } from '@lib/authRecovery'
 import { initEmojiMart } from '@lib/emojiMart'
-import { isLoggedIn } from "@lib/sessionUser"
+import { isLoggedIn, sessionUser } from "@lib/sessionUser"
 import { siteKey, APP_HEADERS } from '@lib/site'
 import { Toaster } from "@components/ui/sonner"
 import { TooltipProvider } from "@radix-ui/react-tooltip"
@@ -240,27 +242,29 @@ const CACHE_KEYS = [
 const isCachedKey = (key: string) => CACHE_KEYS.some((cacheKey) => key.includes(cacheKey))
 
 function localStorageProvider() {
-  // When initializing, we restore the data from `localStorage` into a map.
-  // Check if local storage is recent (less than a week). Else start with a fresh cache.
+  // Legacy ownerless cache is not trusted across accounts. This only restores
+  // metadata from the existing whitelist, not user drafts or durable outbox.
   const timestamp = localStorage.getItem(siteKey('app-cache-timestamp'))
-  let cache = '[]'
-  if (timestamp && Date.now() - parseInt(timestamp) < 7 * 24 * 60 * 60 * 1000) {
-    const localCache = localStorage.getItem(siteKey('app-cache'))
-    if (localCache) {
-      cache = localCache
+  const raw = localStorage.getItem(siteKey('app-cache'))
+  const viewer = sessionUser().name
+  const entries = restoreViewerCache(raw, timestamp, viewer).map(([key, value]) => [key, protectedVisibility.sanitizeCached(value)] as [string, any])
+  const map = new Map<string, any>(entries)
+  protectedVisibility.subscribe(() => {
+    for (const [key, value] of map) {
+      const safe = protectedVisibility.sanitizeVolatile(value)
+      if (safe === undefined) map.delete(key)
+      else if (safe !== value) map.set(key, safe)
     }
-  }
-
-  const map = new Map<string, string | number>(JSON.parse(cache))
+  })
 
   const persist = () => {
-    if (!isLoggedIn()) {
+    if (!isLoggedIn() || !canPersistViewerCache(viewer, sessionUser().name)) {
       localStorage.removeItem(siteKey('app-cache'))
       localStorage.removeItem(siteKey('app-cache-timestamp'))
       return
     }
     const cacheEntries = [...map].filter(([key]) => isCachedKey(key))
-    localStorage.setItem(siteKey('app-cache'), JSON.stringify(cacheEntries))
+    localStorage.setItem(siteKey('app-cache'), encodeViewerCache(cacheEntries, sessionUser().name, protectedVisibility.sanitizeCached))
     localStorage.setItem(siteKey('app-cache-timestamp'), Date.now().toString())
   }
 

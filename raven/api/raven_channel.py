@@ -2,6 +2,7 @@ import frappe
 from frappe import _
 from frappe.query_builder import Order
 
+from raven import intake_privacy
 from raven.api.raven_users import get_current_raven_user
 from raven.utils import (
 	delete_channel_members_cache,
@@ -130,7 +131,7 @@ def get_channel_list(hide_archived: bool = False):
 
 	query = query.orderby(channel.last_message_timestamp, order=Order.desc)
 
-	return query.run(as_dict=True)
+	return intake_privacy.filter_channel_rows(query.run(as_dict=True))
 
 
 @frappe.whitelist()

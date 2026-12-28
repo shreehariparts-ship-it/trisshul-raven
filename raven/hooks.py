@@ -138,6 +138,13 @@ after_uninstall = "raven.uninstall.after_uninstall"
 # Hook on document methods and events
 
 doc_events = {
+	"Raven Message Reaction": {"validate": "raven.intake_privacy.validate_related_activity"},
+	"Raven Reminder": {"validate": "raven.intake_privacy.validate_related_activity"},
+	"Project": {"validate": "raven.intake_privacy.validate_project_members"},
+	"Raven Channel": {"validate": "raven.intake_privacy.validate_channel"},
+	"Raven Channel Member": {"validate": "raven.intake_privacy.validate_member"},
+	"Raven Message": {"before_insert": "raven.intake_privacy.seal_message", "validate": "raven.intake_privacy.validate_message"},
+	"File": {"validate": "raven.intake_privacy.validate_file", "on_trash": "raven.intake_privacy.preserve_file"},
 	"*": {
 		"after_insert": "raven.raven_integrations.doctype.raven_document_notification.raven_document_notification.run_document_notification",
 		"on_update": "raven.raven_integrations.doctype.raven_document_notification.raven_document_notification.run_document_notification",
@@ -291,6 +298,7 @@ permission_query_conditions = {
 }
 
 has_permission = {
+	"File": "raven.intake_privacy.private_file_permission",
 	"Raven Channel": "raven.permissions.channel_has_permission",
 	"Raven Channel Member": "raven.permissions.channel_member_has_permission",
 	"Raven Message": "raven.permissions.message_has_permission",
@@ -307,7 +315,10 @@ on_session_creation = "raven.api.user_availability.set_user_active"
 # The bundled native app runs from its own origins; allow them on API calls without site config.
 before_request = ["raven.api.native.set_cors"]
 # Frappe 15 ignores the origin set_cors chooses, so Raven writes the CORS headers there itself.
-after_request = ["raven.api.native.add_cors_headers"]
+after_request = [
+	"raven.api.native.add_cors_headers",
+	"raven.intake_privacy.protect_private_file_response",
+]
 on_logout = "raven.api.user_availability.set_user_inactive"
 
 export_python_type_annotations = True

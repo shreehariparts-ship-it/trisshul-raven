@@ -1,6 +1,7 @@
 import json
 
 import frappe
+from raven import intake_privacy
 from frappe import _
 
 from raven.utils import is_channel_member
@@ -15,6 +16,8 @@ def react(message_id: str, reaction: str, is_custom: bool = False, emoji_name: s
 	If yes, then unreacts (deletes), else reacts (creates).
 	"""
 
+	source = intake_privacy.require_message_access(message_id)
+	intake_privacy.deny_unaccepted_tagged_operation(source.channel_id, "reactions")
 	if not frappe.has_permission("Raven Message", doc=message_id, ptype="read"):
 		frappe.throw(_("You do not have permission to react to this message"), frappe.PermissionError)
 
@@ -79,6 +82,9 @@ def notify_message_owner(message_id: str, removed: bool = False):
 	`removed`: the client can't know whether the message still has other unread
 	reactions, so it fetches its unread set again instead of dropping the id.
 	"""
+	source_channel = frappe.db.get_value("Raven Message", message_id, "channel_id")
+	if source_channel and intake_privacy.channel_policy(source_channel):
+		return
 	message = frappe.get_cached_value(
 		"Raven Message", message_id, ["owner", "is_bot_message"], as_dict=True
 	)
@@ -95,6 +101,9 @@ def notify_message_owner(message_id: str, removed: bool = False):
 
 def calculate_message_reaction(message_id, channel_id: str = None, do_not_publish: bool = False):
 
+	source_channel = frappe.db.get_value("Raven Message", message_id, "channel_id")
+	if source_channel and intake_privacy.channel_policy(source_channel):
+		return  # No room fanout or DB projection of protected evidence.
 	reactions = frappe.get_all(
 		"Raven Message Reaction",
 		fields=["owner", "reaction", "is_custom", "reaction_escaped"],

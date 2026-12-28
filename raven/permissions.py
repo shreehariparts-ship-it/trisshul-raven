@@ -1,6 +1,8 @@
 import frappe
 from frappe import _
 
+from raven import intake_privacy
+
 from raven.utils import (
 	get_channel_member,
 	get_workspace_member,
@@ -115,6 +117,8 @@ def workspace_member_has_permission(doc, user=None, ptype=None):
 
 
 def channel_has_permission(doc, user=None, ptype=None):
+	if ptype == "read" and not intake_privacy.additional_channel_access(doc.name, user):
+		return False
 	if doc.is_direct_message:
 		# Users can create direct message channels
 		if ptype == "create":
@@ -299,12 +303,16 @@ def channel_member_has_permission(doc, user=None, ptype=None):
 
 
 def message_has_permission(doc, user=None, ptype=None):
+	if ptype == "delete" and intake_privacy.channel_policy(doc.channel_id):
+		return False
+	if ptype in ["write", "create"] and not intake_privacy.additional_channel_access(doc.channel_id, user):
+		return False
 
 	# To send any message, the user needs to be a member of the channel
 
 	if ptype == "read":
 		channel_doc = frappe.get_cached_doc("Raven Channel", doc.channel_id)
-		return channel_has_permission(channel_doc, user, ptype)
+		return channel_has_permission(channel_doc, user, ptype) and intake_privacy.additional_message_access(doc, user)
 
 	# To create, update, or delete a message, the user needs to own this message
 	if ptype in ["create", "write", "delete"]:
@@ -456,7 +464,7 @@ def raven_message_query(user):
       Hence, we are adding a WHERE clause to the query - this is inconsequential since we will never use the standard get_list query for Raven Message,
       but needed for security since we do not want users to be able to view messages from channels they are not a member of
     """
-	return f"`tabRaven Message`.owner = {frappe.db.escape(user)}"
+	return f"(`tabRaven Message`.owner = {frappe.db.escape(user)}) AND ({intake_privacy.message_query_condition(user)})"
 
 
 def raven_poll_query(user):

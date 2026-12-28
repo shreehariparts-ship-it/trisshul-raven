@@ -15,6 +15,7 @@ export const toReplyDetails = (message: Message): RepliedMessageDetails => ({
     is_bot_message: message.is_bot_message,
     bot: message.bot,
     creation: message.creation,
+    ...(message.trisshul_visibility ? { trisshul_visibility: message.trisshul_visibility } : {}),
 })
 
 /**

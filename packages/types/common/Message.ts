@@ -1,6 +1,9 @@
 export type Message = FileMessage | TextMessage | ImageMessage | PollMessage | SystemMessage | VoiceMessage | LocationMessage | ContactMessage
 
 export interface BaseMessage {
+    /** Server-issued viewer-bound UI expiry; native permissions remain authoritative. */
+    trisshul_visibility?: { version: 1; viewer: string; channel: string; source: string; mode: "staff" | "archive"; issued_at_ms: number; expires_at_ms: number | null; remaining_ms: number | null }
+
     name: string,
     owner: string,
     _liked_by: string,

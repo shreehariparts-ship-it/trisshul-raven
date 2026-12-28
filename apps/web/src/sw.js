@@ -13,6 +13,7 @@ import { precacheAndRoute, createHandlerBoundToURL } from "workbox-precaching"
 import { NavigationRoute, registerRoute } from "workbox-routing"
 import { CacheFirst } from "workbox-strategies"
 import { ExpirationPlugin } from "workbox-expiration"
+import { isPrivateMediaRequest, fetchPrivateMedia, purgeLegacyPrivateMediaCache } from "./lib/privateMediaPolicy"
 
 // OFFLINE APP SHELL. The SW is served at /raven/sw.js (see raven/
 // page_renderers.py) so its scope covers the app's pages — a SW can only
@@ -53,25 +54,10 @@ registerRoute(
     ),
 )
 
-// UPLOADED IMAGES: cache-first with entry caps. Two reasons these routes exist:
-//  - Safari gives SW pass-through requests degraded HTTP-cache treatment, so on
-//    a controlled page it re-downloaded every avatar on every channel switch —
-//    answering from the SW cache sidesteps that entirely.
-//  - It's the first slice of offline media (offline plan, SW media caching).
-// Scoped to `destination === "image"` — videos must NOT match (range requests
-// don't play well with CacheFirst) and non-image files aren't worth the quota.
-// Uploaded files are immutable in practice (an edit produces a new URL), so
-// cache-first staleness is safe; the TTLs are garbage collection (orphaned URLs
-// after avatar changes / deletions), not freshness. Both wiped on logout.
-//
-// TWO caches, split by path, because the populations have opposite economics
-// and a shared LRU lets one starve the other: scrolling a photo-heavy channel
-// would flush every avatar out of a combined cache.
-//  - /files/          → avatars (uploads are forced public): tiny, high-reuse.
-//  - /private/files/  → message images (upload_file.py forces is_private=1):
-//    multi-MB, low-reuse — and the cache that must never outlive the session.
+// Public avatars retain the existing cache. Private message media is always
+// fetched with no-store and no offline cache fallback: privacy authorization
+// and visibility expiry must be checked by the server on every request.
 const AVATAR_CACHE = "raven-avatars"
-const MEDIA_CACHE = "raven-media"
 
 const imageRoute = (pathPrefix) => ({ request, url }) =>
     request.destination === "image" &&
@@ -94,18 +80,18 @@ registerRoute(
 )
 
 registerRoute(
-    imageRoute("/private/files/"),
-    new CacheFirst({
-        cacheName: MEDIA_CACHE,
-        plugins: [
-            new ExpirationPlugin({
-                maxEntries: 150,
-                maxAgeSeconds: 30 * 24 * 60 * 60, // 30 days
-                purgeOnQuotaError: true,
-            }),
-        ],
-    }),
+    ({ request }) => isPrivateMediaRequest(request, self.location.origin),
+    ({ request }) => fetchPrivateMedia(request),
 )
+
+self.addEventListener("activate", (event) => {
+    event.waitUntil(
+        (async () => {
+            await purgeLegacyPrivateMediaCache(caches, self.location.origin)
+            await self.clients.claim()
+        })(),
+    )
+})
 
 /** Fetch + cache the rendered shell — requested by standalone pages only. */
 async function cacheAppShell() {
@@ -328,6 +314,6 @@ self.addEventListener("notificationclick", (event) => {
     )
 })
 
-// Activate updated SW versions immediately — there are no in-flight caches to
-// coordinate. clients.claim() is pointless here (our scope controls no pages).
+// Activate updated policy immediately; the activate handler purges legacy
+// private-media response caches before claiming currently open app clients.
 self.skipWaiting()

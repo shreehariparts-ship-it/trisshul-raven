@@ -1,3 +1,4 @@
+import { protectedVisibility } from "@lib/protectedVisibilityRuntime"
 import { sessionUser } from "@lib/sessionUser"
 import type { Message } from "@raven/types/common/Message"
 import {
@@ -39,6 +40,26 @@ type Listener = () => void
  * user is elsewhere, so switching back is instant and current.
  */
 class ChannelMessagesStore {
+    constructor() {
+        protectedVisibility.subscribe(() => {
+            for (const [channelID, state] of this.states) this.update(channelID, this.expireProtected(state))
+        })
+    }
+
+    /** Redact only server-protected received state; durable drafts/outbox are untouched. */
+    private expireProtected(state: ChannelMessagesState): ChannelMessagesState {
+        let byId: Map<string, Message> | undefined
+        for (const [id, message] of state.byId) {
+            const safe = protectedVisibility.sanitize(message)
+            if (safe === message) continue
+            byId ??= new Map(state.byId)
+            if (safe) byId.set(id, safe)
+            else byId.delete(id)
+        }
+        if (!byId) return state
+        return { ...state, byId, order: state.order.filter(id => byId!.has(id)), firstUnreadMessage: state.firstUnreadMessage && byId.has(state.firstUnreadMessage) ? state.firstUnreadMessage : null }
+    }
+
     private states = new Map<string, ChannelMessagesState>()
     private listeners = new Map<string, Set<Listener>>()
     /** Subscribers to the SET of hydrated channels (membership), not their contents. */
@@ -52,7 +73,9 @@ class ChannelMessagesStore {
             state = initialChannelState
             this.states.set(channelID, state)
         }
-        return state
+        const safe = this.expireProtected(state)
+        if (safe !== state) this.states.set(channelID, safe)
+        return safe
     }
 
     subscribe(channelID: string, listener: Listener): () => void {
@@ -296,6 +319,7 @@ class ChannelMessagesStore {
      * here means no-ops produce zero notifications and zero re-renders.
      */
     private update(channelID: string, next: ChannelMessagesState) {
+        next = this.expireProtected(next)
         const current = this.states.get(channelID)
         if (current === next) return
         this.states.set(channelID, next)

@@ -37,7 +37,10 @@
   "ai_tab",
   "is_ai_thread",
   "openai_thread_id",
-  "thread_bot"
+  "thread_bot",
+  "trisshul_intake_policy",
+  "trisshul_project",
+  "trisshul_category"
  ],
  "fields": [
   {
@@ -231,6 +234,25 @@
    "fieldname": "last_message_id",
    "fieldtype": "Data",
    "label": "Last Message ID"
+  },
+  {
+   "fieldname": "trisshul_intake_policy",
+   "label": "TRISSHUL project intake privacy (default off)",
+   "fieldtype": "Check",
+   "default": "0",
+   "search_index": 1
+  },
+  {
+   "fieldname": "trisshul_project",
+   "label": "TRISSHUL Project",
+   "fieldtype": "Link",
+   "options": "Project"
+  },
+  {
+   "fieldname": "trisshul_category",
+   "label": "TRISSHUL Intake Category",
+   "fieldtype": "Select",
+   "options": "\nDelivery\nPurchase\nExpense"
   }
  ],
  "index_web_pages_for_search": 1,

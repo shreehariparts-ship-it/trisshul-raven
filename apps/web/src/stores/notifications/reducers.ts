@@ -1,3 +1,4 @@
+import type { BaseMessage } from "@raven/types/common/Message"
 import type { FrappeError } from "frappe-react-sdk"
 import type { RavenChannel } from "@raven/types/RavenChannelManagement/RavenChannel"
 import type { RavenMessage } from "@raven/types/RavenMessaging/RavenMessage"
@@ -9,6 +10,7 @@ export type NotificationTab = "all" | "mention" | "reaction"
  * `reactors` / `reactions` are parallel arrays present only on reaction rows.
  */
 export interface NotificationObject {
+    trisshul_visibility?: BaseMessage["trisshul_visibility"]
     name: string
     notification_type: "mention" | "reaction"
     is_read: 0 | 1
