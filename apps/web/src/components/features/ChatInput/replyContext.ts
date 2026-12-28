@@ -26,6 +26,7 @@ export const replyContext = (replyTo: Message | null): { linkedMessage?: string;
             bot: replyTo.bot ?? null,
             creation: replyTo.creation,
             ...voicePayload(replyTo),
+            ...(replyTo.trisshul_visibility ? { trisshul_visibility: replyTo.trisshul_visibility } : {}),
         })
         : undefined,
 })

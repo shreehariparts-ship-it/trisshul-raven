@@ -1,0 +1,91 @@
+name: Native privacy rehearsal (disposable)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/native-privacy-rehearsal.yml
+      - tests/native_privacy/**
+      - raven/intake_privacy.py
+      - raven/hooks.py
+      - raven/raven_channel_management/doctype/raven_channel/**
+      - raven/raven_messaging/doctype/raven_message/**
+permissions:
+  contents: read
+concurrency:
+  group: native-privacy-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: disposable-root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mariadb-admin ping -pdisposable-root"
+          --health-interval=5s --health-timeout=3s --health-retries=20
+      redis:
+        image: redis:7.2
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client libmariadb-dev libffi-dev libssl-dev libcups2-dev pkg-config
+          npm install -g yarn@1.22.22
+          python -m pip install frappe-bench==5.32.0
+      - name: Build disposable pinned site
+        shell: bash
+        run: |
+          set -euo pipefail
+          bench init --frappe-branch v16.25.0 --skip-assets --skip-redis-config-generation "$RUNNER_TEMP/privacy-bench"
+          cd "$RUNNER_TEMP/privacy-bench"
+          test "$(git -C apps/frappe rev-parse HEAD)" = 9a8daf343db69a0127f470bad8be0af192cd80c8
+          bench set-config -g redis_cache redis://127.0.0.1:6379/0
+          bench set-config -g redis_queue redis://127.0.0.1:6379/1
+          bench set-config -g redis_socketio redis://127.0.0.1:6379/2
+          bench get-app --branch v16.26.1 --skip-assets https://github.com/frappe/erpnext.git
+          test "$(git -C apps/erpnext rev-parse HEAD)" = fd00cebbd234b8660fb68d8b0101b74284f7984b
+          bench get-app --skip-assets "$GITHUB_WORKSPACE"
+          bench build --apps frappe
+          bench new-site privacy.localhost --db-host 127.0.0.1 --db-root-username root --db-root-password disposable-root --admin-password disposable-admin --mariadb-user-host-login-scope '%'
+          bench --site privacy.localhost install-app erpnext
+          bench --site privacy.localhost install-app raven
+          bench --site privacy.localhost set-config allow_tests True --parse
+          bench --site privacy.localhost set-config mute_emails True --parse
+          bench --site privacy.localhost disable-scheduler
+          cp "$GITHUB_WORKSPACE/tests/native_privacy/test_native_private_files.py" apps/raven/raven/tests/test_native_private_files.py
+          env/bin/python -m pip freeze > "$RUNNER_TEMP/native-dependencies.txt"
+      - name: Run actual native permission and file route tests
+        working-directory: ${{ runner.temp }}/privacy-bench
+        run: |
+          set -euo pipefail
+          bench --site privacy.localhost run-tests --lightmode --module raven.tests.test_native_private_files 2>&1 | tee "$RUNNER_TEMP/native-results.txt"
+          grep -E 'Ran 4 tests in' "$RUNNER_TEMP/native-results.txt"
+      - name: Blocking dependency audit (no vulnerability exclusions)
+        working-directory: ${{ runner.temp }}/privacy-bench
+        run: |
+          env/bin/python -m pip install pip-audit==2.10.0
+          env/bin/python -m pip_audit --format json --output "$RUNNER_TEMP/native-audit.json"
+      - name: Retain rehearsal evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-privacy-rehearsal-evidence
+          path: |
+            ${{ runner.temp }}/native-results.txt
+            ${{ runner.temp }}/native-dependencies.txt
+            ${{ runner.temp }}/native-audit.json
+          if-no-files-found: warn

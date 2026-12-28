@@ -6,6 +6,7 @@ from frappe.query_builder import Case, JoinType, Order
 from frappe.query_builder.functions import Coalesce, Count
 from frappe.utils import cint
 
+from raven import intake_privacy
 from raven.api.chat_stream import message_columns
 from raven.api.location import location_link_html, maps_url, sane_location, sane_number
 from raven.api.raven_channel import create_direct_message_channel, get_peer_user_id_from_dm_users
@@ -54,7 +55,11 @@ def send_message(
 		doc.flags.send_silently = True
 
 	doc.insert()
-	return doc
+	return (
+		intake_privacy.filter_message_rows([doc.as_dict()])[0]
+		if intake_privacy.channel_policy(doc.channel_id)
+		else doc
+	)
 
 
 IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "ico", "heic", "heif"}
@@ -316,7 +321,7 @@ def send_message_with_attachments(
 	if isinstance(contact, str):
 		contact = frappe.parse_json(contact)
 
-	return create_message_batch(
+	created = create_message_batch(
 		channel_id,
 		content,
 		files,
@@ -327,6 +332,11 @@ def send_message_with_attachments(
 		link_document=link_document,
 		location=location,
 		contact=contact,
+	)
+	return (
+		intake_privacy.filter_message_rows([doc.as_dict() for doc in created])
+		if intake_privacy.channel_policy(channel_id)
+		else created
 	)
 
 
@@ -496,6 +506,7 @@ def get_message_batch(message_id: str):
 	that root is one member of a batch, showing just the one doc loses the
 	rest of what was sent — the client uses this to show the whole batch.
 	"""
+	intake_privacy.require_message_access(message_id)
 	anchor = frappe.db.get_value(
 		"Raven Message", message_id, ["channel_id", "message_batch_id"], as_dict=True
 	)
@@ -516,7 +527,9 @@ def get_message_batch(message_id: str):
 		)
 	else:
 		query = query.where(message.name == message_id)
-	return query.orderby(message.creation, order=Order.asc).run(as_dict=True)
+	return intake_privacy.filter_message_rows(
+		query.orderby(message.creation, order=Order.asc).run(as_dict=True)
+	)
 
 
 @frappe.whitelist()
@@ -535,7 +548,7 @@ def fetch_recent_files(channel_id: str):
 		limit_page_length=10,
 	)
 
-	return files
+	return intake_privacy.filter_message_rows(files)
 
 
 @frappe.whitelist()
@@ -581,35 +594,37 @@ def get_pinned_messages(channel_id: str):
 	pinnedMessagesString = frappe.db.get_value("Raven Channel", channel_id, "pinned_messages_string")
 	pinnedMessages = pinnedMessagesString.split("\n") if pinnedMessagesString else []
 
-	return frappe.db.get_all(
-		"Raven Message",
-		filters={"name": ["in", pinnedMessages]},
-		fields=[
-			"name",
-			"owner",
-			"creation",
-			"bot",
-			"text",
-			"json",
-			"file",
-			"message_type",
-			"message_reactions",
-			"_liked_by",
-			"channel_id",
-			"thumbnail_width",
-			"thumbnail_height",
-			"file_thumbnail",
-			"link_doctype",
-			"link_document",
-			"replied_message_details",
-			"hide_link_preview",
-			"is_bot_message",
-			"content",
-			"is_edited",
-			"is_thread",
-			"is_forwarded",
-		],
-		order_by="creation desc",
+	return intake_privacy.filter_message_rows(
+		frappe.db.get_all(
+			"Raven Message",
+			filters={"name": ["in", pinnedMessages]},
+			fields=[
+				"name",
+				"owner",
+				"creation",
+				"bot",
+				"text",
+				"json",
+				"file",
+				"message_type",
+				"message_reactions",
+				"_liked_by",
+				"channel_id",
+				"thumbnail_width",
+				"thumbnail_height",
+				"file_thumbnail",
+				"link_doctype",
+				"link_document",
+				"replied_message_details",
+				"hide_link_preview",
+				"is_bot_message",
+				"content",
+				"is_edited",
+				"is_thread",
+				"is_forwarded",
+			],
+			order_by="creation desc",
+		)
 	)
 
 
@@ -693,7 +708,7 @@ def get_saved_messages(
 	else:
 		query = query.orderby(raven_message.creation, order=Order.asc)
 
-	return query.run(as_dict=True)
+	return intake_privacy.filter_message_rows(query.run(as_dict=True))
 
 
 @frappe.whitelist()
@@ -735,7 +750,7 @@ def get_unread_count_for_channels():
 		.run(as_dict=True)
 	)
 
-	return channels_query
+	return intake_privacy.filter_unread_rows(channels_query)
 
 
 @frappe.whitelist()
@@ -743,6 +758,7 @@ def get_unread_count_for_channel(channel_id: str):
 	"""
 	Deprecated - not used in v3
 	"""
+	intake_privacy.deny_unaccepted_tagged_operation(channel_id, "get_unread_count_for_channel")
 	channel_member = get_channel_member(channel_id=channel_id)
 	if channel_member:
 		last_timestamp = frappe.get_cached_value(
@@ -785,6 +801,7 @@ def get_message_readers(message_id: str):
 	channels a user who can see the channel but has no Raven Channel Member
 	record (never visited) does not appear.
 	"""
+	intake_privacy.require_message_access(message_id)
 	message = frappe.db.get_value(
 		"Raven Message",
 		message_id,
@@ -907,7 +924,7 @@ def get_timeline_message_content(doctype: str, docname: str | int):
 			}
 		)
 
-	return timeline_contents
+	return intake_privacy.filter_message_rows(timeline_contents)
 
 
 file_extensions = {
@@ -967,6 +984,7 @@ def get_all_files_shared_in_channel(
 	page_length: int | None = None,
 ):
 
+	intake_privacy.deny_unaccepted_tagged_operation(channel_id, "get_all_files_shared_in_channel")
 	frappe.has_permission("Raven Channel", doc=channel_id, ptype="read", throw=True)
 
 	message = frappe.qb.DocType("Raven Message")
@@ -1062,6 +1080,8 @@ def _forward_payloads(message_id: str) -> list[dict]:
 	to the source channel is checked here. One channel check covers all members:
 	a batch always lives in one channel.
 	"""
+	source = intake_privacy.require_message_access(message_id)
+	intake_privacy.deny_unaccepted_tagged_operation(source.channel_id, "forwarding")
 	anchor = frappe.db.get_value(
 		"Raven Message", message_id, ["channel_id", "message_batch_id"], as_dict=True
 	)
@@ -1151,6 +1171,7 @@ def add_forwarded_message_to_channel(channel_id: str, forwarded_message: dict):
 	mark it as forwarded
 	"""
 	# If the forwarded message has a file, we need to remove the "fid" from the URL - this is done so that the new user can access the file
+	intake_privacy.deny_unaccepted_tagged_operation(channel_id, "add_forwarded_message_to_channel")
 	if forwarded_message.get("file"):
 		forwarded_message["file"] = forwarded_message["file"].split("?")[0]
 	doc = frappe.get_doc(

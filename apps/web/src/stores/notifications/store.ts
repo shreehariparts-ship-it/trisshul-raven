@@ -1,3 +1,4 @@
+import { protectedVisibility } from "@lib/protectedVisibilityRuntime"
 import type { FrappeError } from "frappe-react-sdk"
 import {
     NotificationListState,
@@ -33,6 +34,23 @@ export type NotificationFilters = { notificationType?: "mention" | "reaction"; u
  * return the same reference so duplicate events cause zero re-renders.
  */
 class NotificationListStore {
+    constructor() {
+        protectedVisibility.subscribe(() => {
+            for (const [viewKey, state] of this.states) this.update(viewKey, this.expireProtected(state))
+        })
+    }
+    private expireProtected(state: NotificationListState): NotificationListState {
+        let byId: Map<string, NotificationObject> | undefined
+        for (const [id, row] of state.byId) {
+            const safe = protectedVisibility.sanitize(row)
+            if (safe === row) continue
+            byId ??= new Map(state.byId)
+            if (safe) byId.set(id, safe)
+            else byId.delete(id)
+        }
+        return byId ? { ...state, byId, order: state.order.filter(id => byId!.has(id)) } : state
+    }
+
     private states = new Map<string, NotificationListState>()
     private listeners = new Map<string, Set<Listener>>()
     /** Filters per view, recorded on load so the realtime hook can refetch with them. */
@@ -44,7 +62,9 @@ class NotificationListStore {
             state = initialNotificationListState
             this.states.set(viewKey, state)
         }
-        return state
+        const safe = this.expireProtected(state)
+        if (safe !== state) this.states.set(viewKey, safe)
+        return safe
     }
 
     subscribe(viewKey: string, listener: Listener): () => void {
@@ -138,6 +158,7 @@ class NotificationListStore {
     /** ----- Internals ----- */
 
     private update(viewKey: string, next: NotificationListState) {
+        next = this.expireProtected(next)
         const current = this.states.get(viewKey)
         if (current === next) return
         this.states.set(viewKey, next)

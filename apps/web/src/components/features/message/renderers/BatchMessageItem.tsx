@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react"
+import { protectedVisibility } from "@lib/protectedVisibilityRuntime"
 import { useMemo } from "react"
 import { useIntersectionObserver } from "usehooks-ts"
 import { MessageImages } from "./MessageImages"
@@ -73,7 +75,7 @@ export const BatchMediaGroups = ({ messages }: { messages: Message[] }) => {
  * Each member keeps its own `data-message-id` (on its tile/pill/player), so
  * action delegation and scroll-to-message still target individual messages.
  */
-export const BatchMessageItem = ({
+const VisibleBatchMessageItem = ({
     block,
     onInView,
 }: {
@@ -202,4 +204,10 @@ export const BatchMessageItem = ({
             {threadMember && !isOwn && <MessageThreadPill threadID={threadMember.name} channelID={threadMember.channel_id} align="start" />}
         </MessageRow>
     )
+}
+
+export const BatchMessageItem = (props: Parameters<typeof VisibleBatchMessageItem>[0]) => {
+    useSyncExternalStore(protectedVisibility.subscribe, protectedVisibility.snapshot)
+    const messages = props.block.messages.map(message => protectedVisibility.sanitize(message)).filter((message): message is Message => !!message)
+    return messages.length ? <VisibleBatchMessageItem {...props} block={{ ...props.block, messages }} /> : null
 }

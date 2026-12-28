@@ -1,3 +1,4 @@
+import { useProtectedSnapshot } from "@lib/protectedVisibilityRuntime"
 import { useMemo } from "react"
 import { useAtomValue } from "jotai"
 import { selectAtom } from "jotai/utils"
@@ -192,7 +193,7 @@ const MessageMedia = ({ message, fileUrl }: { message: Message; fileUrl: string 
  *  `bubble` turns on the iMessage layout: only TEXT gets a bubble; media,
  *  polls, cards, code blocks and GIFs render bare, stacked in a column that
  *  aligns "start" (others) or "end" (own messages). */
-export const MessageContent = ({ message, showLinkPreview = true, showLinkedDocument = true, showReactions = true, interactivePoll = true, editable = false, bubble }: { message: Message, showLinkPreview?: boolean, showLinkedDocument?: boolean, showReactions?: boolean, interactivePoll?: boolean, editable?: boolean, bubble?: "start" | "end" }) => {
+const VisibleMessageContent = ({ message, showLinkPreview = true, showLinkedDocument = true, showReactions = true, interactivePoll = true, editable = false, bubble }: { message: Message, showLinkPreview?: boolean, showLinkedDocument?: boolean, showReactions?: boolean, interactivePoll?: boolean, editable?: boolean, bubble?: "start" | "end" }) => {
     const TextBody = editable ? EditableMessageBody : ReadOnlyMessageBody
     const messageFile = "file" in message ? (message.file as string | undefined) : undefined
     const isLocation = message.message_type === "Location"
@@ -272,6 +273,13 @@ export const MessageContent = ({ message, showLinkPreview = true, showLinkedDocu
             {showReactions && <MessageReactionsRow message={message} />}
         </div>
     )
+}
+
+
+/** Covers fetched list/search/dialog snapshots as well as the live channel store. */
+export const MessageContent = (props: Parameters<typeof VisibleMessageContent>[0]) => {
+    const message = useProtectedSnapshot(props.message)
+    return message ? <VisibleMessageContent {...props} message={message} /> : null
 }
 
 export default MessageContent

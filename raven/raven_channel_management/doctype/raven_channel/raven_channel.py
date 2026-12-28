@@ -5,6 +5,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from raven import intake_privacy
 from raven.api.workspaces import get_workspace_names
 from raven.utils import (
 	create_members_added_system_message,
@@ -49,6 +50,7 @@ class RavenChannel(Document):
 	# end: auto-generated types
 
 	def on_trash(self):
+		intake_privacy.preserve_channel(self)
 		self.remove_from_document_notifications()
 
 		# TODO: Delete all threads and polls inside this channel

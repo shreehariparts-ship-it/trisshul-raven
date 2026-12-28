@@ -2,6 +2,8 @@ import frappe
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Max, Min
 
+from raven import intake_privacy
+
 
 @frappe.whitelist(methods=["GET"])
 def get_notifications(
@@ -87,7 +89,7 @@ def _get_mention_notifications(limit, start, unread_only):
 	results = query.run(as_dict=True)
 	for r in results:
 		r["notification_type"] = "mention"
-	return results
+	return intake_privacy.filter_notification_rows(results)
 
 
 def _get_reaction_notifications(limit, start, unread_only):
@@ -187,7 +189,7 @@ def _get_reaction_notifications(limit, start, unread_only):
 		r["notification_type"] = "reaction"
 		r["reactors"] = list(dict.fromkeys(reactors_by_message[r["message_id"]]))
 		r["reactions"] = reactions_by_message[r["message_id"]]
-	return results
+	return intake_privacy.filter_notification_rows(results)
 
 
 @frappe.whitelist(methods=["GET"])
@@ -253,7 +255,7 @@ def get_unread_notification_message_ids():
 	).run(pluck=True)
 
 	# A message can carry both an unread mention and unread reactions — dedupe.
-	return list(dict.fromkeys([*mention_rows, *reaction_rows]))
+	return intake_privacy.filter_message_rows(list(dict.fromkeys([*mention_rows, *reaction_rows])))
 
 
 @frappe.whitelist(methods=["POST"])

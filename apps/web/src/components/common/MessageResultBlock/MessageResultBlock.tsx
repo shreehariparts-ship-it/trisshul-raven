@@ -1,3 +1,4 @@
+import { useProtectedSnapshot } from "@lib/protectedVisibilityRuntime"
 import { memo } from "react"
 import { ResultMetaLine } from "@components/common/MessageResultBlock/ResultMetaLine"
 import { Message } from "@raven/types/common/Message"
@@ -96,4 +97,9 @@ const MessageResultBlockInner = ({ message, user, channel, dmChannel, peer, work
     )
 }
 
-export const MessageResultBlock = memo(MessageResultBlockInner)
+const ProtectedMessageResultBlock = (props: MessageResultBlockProps) => {
+    const message = useProtectedSnapshot(props.message)
+    return message ? <MessageResultBlockInner {...props} message={message} /> : null
+}
+
+export const MessageResultBlock = memo(ProtectedMessageResultBlock)

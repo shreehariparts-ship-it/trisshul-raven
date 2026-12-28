@@ -10,6 +10,7 @@ from frappe.model.document import Document
 from frappe.utils import get_datetime, get_system_timezone
 from pytz import timezone, utc
 
+from raven import intake_privacy
 from raven.api.contact import contact_fallback_html, sane_contact
 from raven.api.location import sane_location
 from raven.api.raven_channel import get_peer_user_id_from_dm_users
@@ -215,6 +216,9 @@ class RavenMessage(Document):
 		# no realtime ping. The notifications feed keys rows by that name.
 		# Frappe stamps child rows before this runs, and an update writes the row
 		# as it is. So a kept row carries its owner and creation over as well.
+		if intake_privacy.channel_policy(self.channel_id):
+			self.mentions = []
+			return  # No mention child rows or pre-validation pings on tagged evidence.
 		before = self.get_doc_before_save()
 		previous = (
 			{
@@ -382,6 +386,8 @@ class RavenMessage(Document):
 			self.replied_message_details = frappe.as_json(snapshot)
 
 	def after_insert(self):
+		if intake_privacy.channel_policy(self.channel_id):
+			return  # No global summaries, AI calls, unread fanout or push-topic content.
 		# In a multi-message batch (one send → several messages) only the last,
 		# newest message updates the channel summary + unread event. The others would
 		# be redundant writes to the same channel row, and that repeated contention is
@@ -961,6 +967,9 @@ class RavenMessage(Document):
 		)
 
 	def on_update(self):
+		if intake_privacy.channel_policy(self.channel_id):
+			intake_privacy.publish_tagged_message(self)
+			return
 
 		self.queue_link_preview_processing()
 
@@ -1082,6 +1091,7 @@ class RavenMessage(Document):
 					self.handle_ai_message()
 
 	def on_trash(self):
+		intake_privacy.preserve_message(self)
 		# delete all the reactions for the message
 		frappe.db.delete("Raven Message Reaction", {"message": self.name})
 

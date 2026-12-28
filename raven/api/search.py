@@ -7,6 +7,7 @@ from frappe import _
 from frappe.search.sqlite_search import SNIPPET_LENGTH, SQLiteSearch, SQLiteSearchIndexMissingError
 from pypika import Case, Criterion, JoinType, Order
 
+from raven import intake_privacy
 from raven.api.document_link import get_preview_data
 from raven.api.raven_channel import get_channel_list
 
@@ -94,7 +95,11 @@ class RavenSearch(SQLiteSearch):
 		"""Return permission filters for current user"""
 		# Get channels accessible to current user
 		channel_list = get_channel_list()
-		channel_list = [channel.get("name") for channel in channel_list]
+		channel_list = [
+			channel.get("name")
+			for channel in channel_list
+			if intake_privacy.channel_policy(channel.get("name")) is None
+		]
 
 		if not channel_list:
 			return {"parent_channel_id": []}  # No access
@@ -534,7 +539,7 @@ def get_channel_files(
 			| ((message.creation == cursor_creation) & (message.name < cursor_id))
 		)
 
-	return query.run(as_dict=True)
+	return intake_privacy.filter_message_rows(query.run(as_dict=True))
 
 
 @frappe.whitelist()
@@ -551,6 +556,11 @@ def get_search_result(
 	my_channel_only: bool = False,
 ):
 	# Define the necessary document types
+	# Tagged cross-channel discovery remains disabled until all projections are accepted.
+	if intake_privacy.schema_ready() and frappe.db.exists(
+		"Raven Channel", {"trisshul_intake_policy": 1}
+	):
+		frappe.throw(_("Protected intake search is not enabled yet."), frappe.PermissionError)
 	channel_member = frappe.qb.DocType("Raven Channel Member")
 	channel = frappe.qb.DocType("Raven Channel")
 	message = frappe.qb.DocType("Raven Message")
@@ -899,4 +909,4 @@ def search_links(
 	# never will be — meeting links, Raven's own links). The client shows
 	# the raw URL for those.
 
-	return results
+	return intake_privacy.filter_message_rows(results)

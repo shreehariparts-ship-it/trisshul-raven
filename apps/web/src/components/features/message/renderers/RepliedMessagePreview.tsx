@@ -1,3 +1,5 @@
+import { useProtectedReplySnapshot } from "@lib/protectedVisibilityRuntime"
+import type { BaseMessage } from "@raven/types/common/Message"
 import { RavenMessage } from "@raven/types/RavenMessaging/RavenMessage"
 import { useUser } from "@hooks/useUser"
 import { ChartColumnIcon, MapPin, MicIcon, UserRound } from "lucide-react"
@@ -15,6 +17,7 @@ import { getMessageAuthorId } from "@utils/messageUtils"
  * (see RavenMessage.before_insert); `content` is what every client renders.
  */
 export interface RepliedMessageDetails {
+    trisshul_visibility?: BaseMessage["trisshul_visibility"]
     content: string
     file: string
     message_type: RavenMessage["message_type"]
@@ -34,7 +37,7 @@ export interface RepliedMessageDetails {
  * message reads identically in both. Callers own the surrounding chrome (quote bar
  * / card / click target / ✕).
  */
-export const RepliedMessagePreview = ({ details }: { details: RepliedMessageDetails }) => {
+const VisibleRepliedMessagePreview = ({ details }: { details: RepliedMessageDetails }) => {
     const user = useUser(getMessageAuthorId(details, details.owner))
 
     return (
@@ -103,4 +106,9 @@ export const RepliedMessagePreview = ({ details }: { details: RepliedMessageDeta
             </div>
         </div>
     )
+}
+
+export const RepliedMessagePreview = ({ details }: { details: RepliedMessageDetails }) => {
+    const safe = useProtectedReplySnapshot(details)
+    return safe ? <VisibleRepliedMessagePreview details={safe} /> : null
 }

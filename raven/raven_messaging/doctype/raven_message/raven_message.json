@@ -39,7 +39,8 @@
   "is_bot_message",
   "bot",
   "hide_link_preview",
-  "notification"
+  "notification",
+  "trisshul_original_creation"
  ],
  "fields": [
   {
@@ -231,6 +232,13 @@
    "fieldtype": "Table",
    "label": "Links Table",
    "options": "Raven Message Links"
+  },
+  {
+   "fieldname": "trisshul_original_creation",
+   "label": "TRISSHUL original visibility time",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "hidden": 1
   }
  ],
  "index_web_pages_for_search": 1,

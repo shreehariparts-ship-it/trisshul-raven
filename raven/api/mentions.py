@@ -2,6 +2,8 @@ import frappe
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Count
 
+from raven import intake_privacy
+
 
 @frappe.whitelist(methods=["POST"])
 def get_mentions(limit: int = 10, start: int = 0):
@@ -69,7 +71,7 @@ def get_mentions(limit: int = 10, start: int = 0):
 			frappe.utils.get_datetime(),
 			update_modified=False,
 		)
-	return result
+	return intake_privacy.filter_message_rows(result)
 
 
 @frappe.whitelist(methods=["GET"])
@@ -119,6 +121,10 @@ def get_unread_mention_count():
 		.where(message.creation > last_mention_viewed_date)
 		.where(message.owner != frappe.session.user)
 	)
+	if intake_privacy.schema_ready():
+		tagged = frappe.get_all("Raven Channel", filters={"trisshul_intake_policy": 1}, pluck="name")
+		if tagged:
+			query = query.where(message.channel_id.notin(tagged))
 	result = query.run(as_dict=True)
 	if result:
 		return result[0].mention_count

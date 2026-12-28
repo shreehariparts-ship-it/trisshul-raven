@@ -1,3 +1,4 @@
+import { registerProtectedChannel, reconcileProtectedChannels } from "@lib/protectedVisibilityRuntime"
 import type { ChannelListItem, DMChannelListItem } from "@raven/types/common/ChannelListItem"
 
 type Listener = () => void
@@ -8,6 +9,7 @@ type Listener = () => void
  * construction). Used to reuse a channel's object reference when nothing changed.
  */
 const sameChannel = (a: ChannelListItem, b: ChannelListItem): boolean =>
+    JSON.stringify((a as any).trisshul_intake_visibility) === JSON.stringify((b as any).trisshul_intake_visibility) &&
     a.channel_name === b.channel_name &&
     a.type === b.type &&
     a.is_archived === b.is_archived &&
@@ -55,6 +57,7 @@ class ChannelStore {
      * unchanged channels. Seeds on first load and self-heals drift on revalidate.
      */
     reconcile(channels: ChannelListItem[], dmChannels: DMChannelListItem[]) {
+        reconcileProtectedChannels([...channels, ...dmChannels])
         const wasLoaded = this.loaded
         this.loaded = true
         const prevById = this.byId
@@ -116,6 +119,7 @@ class ChannelStore {
 
     /** Shared write path for patch/upsert: ref-stable update + notify. */
     private commitChannel(channel: ChannelListItem, allowInsert: boolean) {
+        registerProtectedChannel(channel)
         const existing = this.byId.get(channel.name)
         if (!existing && !allowInsert) return
         if (existing && sameChannel(existing, channel)) return

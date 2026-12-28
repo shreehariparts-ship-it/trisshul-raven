@@ -3,6 +3,7 @@ import { pollPreviewHtml } from '@components/common/MessageResultBlock/pollPrevi
 
 /** Row shape returned by raven.api.raven_message.get_saved_messages (v2 API). */
 export type SavedMessageRow = {
+    trisshul_visibility?: BaseMessage["trisshul_visibility"]
     name: string
     owner: string
     creation: string
@@ -34,6 +35,7 @@ export function savedRowToMessage(r: SavedMessageRow): Message {
 
     const base: BaseMessage = {
         name: r.name,
+        ...(r.trisshul_visibility ? { trisshul_visibility: r.trisshul_visibility } : {}),
         owner: r.owner,
         _liked_by: r._liked_by ?? '[]',
         channel_id: r.channel_id,
