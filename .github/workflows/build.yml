@@ -9,6 +9,8 @@ on:
 jobs:
   build:
     name: Build
+    # This fork deploys through Frappe Cloud; upstream registry builds do not belong here.
+    if: github.repository == 'frappe/raven'
     runs-on: ubuntu-latest
 
     strategy:
@@ -62,3 +64,4 @@ jobs:
           build-args: |
             "FRAPPE_BRANCH=${{ env.FRAPPE_BRANCH }}"
             "APPS_JSON_BASE64=${{ env.APPS_JSON_BASE64 }}"
+
