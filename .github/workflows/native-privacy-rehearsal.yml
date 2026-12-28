@@ -59,6 +59,7 @@ jobs:
           bench get-app --branch v16.26.1 --skip-assets https://github.com/frappe/erpnext.git
           test "$(git -C apps/erpnext rev-parse HEAD)" = fd00cebbd234b8660fb68d8b0101b74284f7984b
           bench get-app --skip-assets "$GITHUB_WORKSPACE"
+          bench build --apps frappe
           bench new-site privacy.localhost --db-host 127.0.0.1 --db-root-username root --db-root-password disposable-root --admin-password disposable-admin --mariadb-user-host-login-scope '%'
           bench --site privacy.localhost install-app erpnext
           bench --site privacy.localhost install-app raven

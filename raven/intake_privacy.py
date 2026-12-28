@@ -47,7 +47,7 @@ def channel_policy(channel):
 	doc = frappe.get_doc("Raven Channel", channel) if isinstance(channel, str) else channel
 	seen = set()
 	thread = False
-	for _ in range(4):
+	for _depth in range(4):
 		if doc.name in seen:
 			return {"invalid": True}
 		seen.add(doc.name)
