@@ -72,7 +72,8 @@ jobs:
         working-directory: ${{ runner.temp }}/privacy-bench
         run: |
           set -euo pipefail
-          bench --site privacy.localhost run-tests --module raven.tests.test_native_private_files 2>&1 | tee "$RUNNER_TEMP/native-results.txt"
+          bench --site privacy.localhost run-tests --lightmode --module raven.tests.test_native_private_files 2>&1 | tee "$RUNNER_TEMP/native-results.txt"
+          grep -E 'Ran 4 tests in' "$RUNNER_TEMP/native-results.txt"
       - name: Blocking dependency audit (no vulnerability exclusions)
         working-directory: ${{ runner.temp }}/privacy-bench
         run: |

@@ -35,6 +35,8 @@ class TestNativePrivateFiles(IntegrationTestCase):
         frappe.conf.trisshul_intake_privacy_enabled = True
         self.addCleanup(self.restore_context)
         self.assert_native_schema()
+        from raven.tests import before_tests
+        before_tests()
         self.create_fixtures()
 
     def restore_context(self):
